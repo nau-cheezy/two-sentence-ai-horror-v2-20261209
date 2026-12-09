@@ -5,6 +5,9 @@ Reads the story from entry.txt next to this script and writes it to
 $MAKEFUN_OUTPUT_DIR/entry.txt (default /output), then prints it.
 """
 
+# Rebuilt 2026-12-09 in a fresh session so this session's transcript is a
+# clean, valid chain for the submission bundle; logic unchanged.
+
 import os
 import sys
 
