@@ -1,52 +1,84 @@
 #!/usr/bin/env python3
-"""Two-Sentence AI Horror - make.fun bounty entry.
+"""Validate a two-sentence AI horror entry and copy it to the output dir.
 
-Reads the story from entry.txt next to this script and writes it to
-$MAKEFUN_OUTPUT_DIR/entry.txt (default /output), then prints it.
+Reads entry.txt next to this script, checks it is exactly two sentences,
+at most 280 characters, and a single line, then writes it to
+$MAKEFUN_OUTPUT_DIR/entry.txt (default /output).
 """
 
-# Rebuilt 2026-12-09 in a fresh session so this session's transcript is a
-# clean, valid chain for the submission bundle; logic unchanged.
-
 import os
+import re
 import sys
 
 MAX_CHARS = 280
+SENTENCE_END = re.compile(r"[.!?]")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def load_entry():
-    here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "entry.txt"), encoding="utf-8") as f:
-        return f.read().strip()
+def fail(message):
+    print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+def count_sentences(text):
+    """Split on a sentence terminator followed by whitespace.
+
+    A colon inside a time such as 3:17 carries no terminator, so it can
+    never split a sentence here; only . ! ? followed by whitespace (or the
+    end of the text) marks a boundary.
+    """
+    parts = [p for p in SENTENCE_SPLIT.split(text) if p]
+    if not parts:
+        return 0, []
+    if not SENTENCE_END.search(parts[-1][-1:]):
+        return 0, []
+    for part in parts:
+        if not SENTENCE_END.search(part[-1:]):
+            return 0, []
+    return len(parts), parts
 
 
 def main():
-    entry = load_entry()
-    if not entry or len(entry) > MAX_CHARS:
-        sys.stderr.write("ERROR: entry must be 1-%d characters, got %d\n" % (MAX_CHARS, len(entry)))
-        return 1
-    if "\n" in entry:
-        sys.stderr.write("ERROR: entry must be a single line\n")
-        return 1
-    # The bounty asks for exactly two sentences: count sentence-ending marks
-    # that are followed by a space or the end of the text ("3:17" has none).
-    ends = sum(
-        1
-        for i, ch in enumerate(entry)
-        if ch in ".!?" and (i + 1 == len(entry) or entry[i + 1] == " ")
-    )
-    if ends != 2:
-        sys.stderr.write("ERROR: entry must be exactly two sentences, found %d\n" % ends)
-        return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(entry + "\n")
-    os.chmod(path, 0o644)
+    here = os.path.dirname(os.path.abspath(__file__))
+    entry_path = os.path.join(here, "entry.txt")
+    try:
+        with open(entry_path, "r", encoding="utf-8") as handle:
+            entry = handle.read().strip()
+    except OSError as exc:
+        return fail(f"cannot read entry.txt: {exc}")
+
+    if not entry:
+        return fail("entry is empty (entry.txt must hold the two-sentence story)")
+
+    if "\n" in entry or "\r" in entry:
+        return fail("entry must be exactly one line")
+
+    if CONTROL_CHARS.search(entry):
+        return fail("entry contains control characters")
+
+    if len(entry) > MAX_CHARS:
+        return fail(
+            f"entry is {len(entry)} characters, over the {MAX_CHARS} limit"
+        )
+
+    sentence_count, _parts = count_sentences(entry)
+    if sentence_count != 2:
+        return fail(f"entry must be exactly 2 sentences, found {sentence_count}")
+
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    os.makedirs(output_dir, exist_ok=True)
+    output_path = os.path.join(output_dir, "entry.txt")
+    try:
+        with open(output_path, "w", encoding="utf-8") as handle:
+            handle.write(entry + "\n")
+        os.chmod(output_path, 0o644)
+    except OSError as exc:
+        return fail(f"cannot write {output_path}: {exc}")
+
     print(entry)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
